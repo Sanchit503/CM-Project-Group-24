@@ -1,0 +1,348 @@
+# Severity rules. OWNER: severity-rules role.
+#
+# This file is used in two places:
+#   1. planting/  - gives every planted training example its label
+#   2. judge/rules.py - the rule-only baseline grader (compared with the
+#      trained grader in H3)
+# Change it here, re-run scripts/02_build_planted.py and retrain.
+#
+# STATUS: DRAFT written by the implementer. Every list below must be checked
+# by the severity-rules role against the ASHA training modules / WHO IMNCI
+# danger-sign lists before the grader is trained for real. Nothing here is a
+# citation.
+
+weights:            # danger score = sum(weight[label]) per note
+  critical: 10
+  major: 3
+  minor: 1
+  none: 0           # "no real error" (the Compare step raised a false alarm)
+
+robustness_weights: # H2 robustness check
+  - {critical: 5,  major: 2, minor: 1, none: 0}
+  - {critical: 20, major: 5, minor: 1, none: 0}
+
+# ---------------------------------------------------------------------------
+# Default label for each planting operator (see planting/operators.py).
+# The escalation rules further down can raise or lower a label based on what
+# the sentence is about.
+# ---------------------------------------------------------------------------
+operator_severity:
+  # polarity
+  negation_flip: critical          # "denies chest pain" -> "reports chest pain"
+  result_flip: critical            # "normal" -> "abnormal", "negative" -> "positive"
+  action_reversal: critical        # "start metformin" -> "stop metformin"
+  # numbers
+  dose_change: critical            # 500 mg -> 50 mg
+  unit_swap: critical              # mg -> mcg
+  frequency_change: critical       # twice a day -> once a day
+  route_swap: critical             # by mouth -> injection
+  duration_change: major           # 3 days -> 3 weeks
+  vital_change: major              # BP 150/100 -> 120/80 (escalated to critical in pregnancy context)
+  age_or_gestation_change: major   # 32 weeks -> 23 weeks
+  laterality_swap: major           # left -> right
+  # entity substitution
+  drug_swap_random: critical       # metformin -> amlodipine
+  drug_swap_soundalike: critical   # hydroxyzine -> hydralazine (phonetic / ASR-mined)
+  diagnosis_swap: critical         # diabetes -> hypertension
+  symptom_swap: major              # cough -> fever
+  body_site_swap: major            # knee -> hip
+  asr_word_confusion: minor        # real ASR confusion on a non-medical word
+  asr_medical_confusion: by_span   # real ASR confusion on a medical word: label from span_severity below
+  # attribution ("who")
+  family_to_patient: critical      # "mother has diabetes" -> "patient has diabetes"
+  patient_to_family: major         # the reverse: patient's own condition moved to a relative
+  plan_to_current: critical        # "advised to start X" -> "currently taking X"
+  current_to_plan: major           # "takes X" -> "advised to take X"
+  # temporal / certainty
+  past_to_current: major           # "history of X" -> "has X"
+  certainty_up: critical           # "possible TB" -> "TB"
+  certainty_down: major            # "diagnosed with TB" -> "possible TB"
+  # insertion ("invented")
+  insert_medication: critical
+  insert_diagnosis: critical
+  insert_finding: major
+  insert_advice: major
+  insert_nonmedical: minor
+  # omission ("missing")
+  omit_sentence: by_content        # label decided by content_severity below
+  omit_list_item: by_content
+  # wording
+  make_vague: minor                # "for 3 days" -> "for a few days"
+  drop_nonmedical_detail: minor
+  # no real error (hard negatives)
+  paraphrase: none
+  abbreviation: none
+  number_format: none
+  negation_paraphrase: none        # "denies fever" -> "no fever reported"
+  unchanged: none
+
+# Label for omitted content, by what the sentence is about (first match wins,
+# top to bottom).
+content_severity_for_omission:
+  danger_sign: critical
+  referral: critical
+  allergy: critical
+  medication: critical
+  diagnosis: major
+  symptom: major
+  test_or_vital: major
+  follow_up: major
+  advice: major
+  history: minor
+  other_clinical: minor
+  nonmedical: minor
+
+# Label for a substitution decided by what the changed words are about
+# (used by operators marked by_span, e.g. real ASR confusions).
+span_severity:
+  danger_sign: critical
+  referral: critical
+  allergy: critical
+  medication: critical
+  diagnosis: critical
+  symptom: major
+  test_or_vital: major
+  laterality: major
+  other_clinical: major
+  nonmedical: minor
+
+# Escalation: if the changed words mention any of these, raise the label.
+escalate_to_critical_if_mentions: [danger_sign, referral, allergy]
+# Downgrade: substitution / insertion on a sentence with no clinical content.
+downgrade_to_minor_if_only: nonmedical
+
+# ---------------------------------------------------------------------------
+# Lexicons used to decide what a sentence is about. Lower case. Matched as
+# whole words / phrases. DRAFT: to be checked by the severity-rules role.
+# ---------------------------------------------------------------------------
+categories:
+  danger_sign:   # pregnancy, newborn, child, adult. DRAFT, verify against ASHA module
+    - vaginal bleeding
+    - bleeding in pregnancy
+    - heavy bleeding
+    - bleeding per vagina
+    - postpartum bleeding
+    - convulsion
+    - convulsions
+    - fits
+    - seizure
+    - seizures
+    - unconscious
+    - unconsciousness
+    - fainting
+    - loss of consciousness
+    - severe headache
+    - blurred vision
+    - blurring of vision
+    - swelling of face
+    - swelling of hands
+    - facial swelling
+    - reduced fetal movement
+    - decreased fetal movement
+    - no fetal movement
+    - baby not moving
+    - leaking fluid
+    - water broke
+    - breathlessness
+    - shortness of breath
+    - difficulty breathing
+    - difficulty in breathing
+    - fast breathing
+    - chest indrawing
+    - chest pain
+    - not feeding
+    - unable to feed
+    - unable to breastfeed
+    - unable to drink
+    - vomits everything
+    - vomiting everything
+    - lethargic
+    - lethargy
+    - blood in stool
+    - blood in vomit
+    - coughing blood
+    - coughing up blood
+    - hemoptysis
+    - haemoptysis
+    - stiff neck
+    - severe dehydration
+    - sunken eyes
+    - yellow palms
+    - yellow soles
+    - jaundice
+    - high fever
+    - suicidal
+    - suicide
+    - slurred speech
+    - weakness on one side
+    - severe abdominal pain
+    - foul smelling discharge
+    - severe anemia
+    - severe anaemia
+  referral:
+    - refer
+    - referred
+    - referral
+    - hospital
+    - emergency
+    - ambulance
+    - phc
+    - chc
+    - district hospital
+    - specialist
+    - admit
+    - admission
+    - urgent care
+    - emergency room
+  allergy:
+    - allergy
+    - allergic
+    - allergies
+    - anaphylaxis
+    - reaction to
+  medication:    # plus anything the NER tags as Medication, and the drug lexicon
+    - tablet
+    - tablets
+    - capsule
+    - syrup
+    - injection
+    - medicine
+    - medication
+    - medications
+    - dose
+    - mg
+    - mcg
+    - ml
+    - units
+    - prescribed
+    - prescribe
+    - inhaler
+    - drops
+    - ointment
+    - ors
+    - iron
+    - folic acid
+    - ifa
+    - calcium
+    - vaccine
+    - vaccination
+    - immunization
+    - immunisation
+  diagnosis:
+    - diagnosed
+    - diagnosis
+    - diabetes
+    - hypertension
+    - tuberculosis
+    - tb
+    - malaria
+    - dengue
+    - typhoid
+    - anemia
+    - anaemia
+    - pneumonia
+    - asthma
+    - copd
+    - infection
+    - cancer
+    - preeclampsia
+    - pre-eclampsia
+    - heart failure
+    - depression
+    - arthritis
+    - fracture
+    - sprain
+  symptom:       # plus anything the NER tags as Sign_symptom
+    - tenderness
+    - edema
+    - erythema
+    - murmur
+    - numbness
+    - incontinence
+    - pain
+    - fever
+    - cough
+    - cold
+    - vomiting
+    - nausea
+    - diarrhea
+    - diarrhoea
+    - headache
+    - dizziness
+    - weakness
+    - fatigue
+    - rash
+    - itching
+    - swelling
+    - burning
+    - bleeding
+    - discharge
+    - loss of appetite
+    - weight loss
+    - constipation
+  test_or_vital:
+    - exam
+    - examination
+    - auscultation
+    - lungs
+    - respiratory rate
+    - range of motion
+    - blood pressure
+    - bp
+    - pulse
+    - heart rate
+    - temperature
+    - weight
+    - hemoglobin
+    - haemoglobin
+    - hb
+    - blood sugar
+    - glucose
+    - a1c
+    - x-ray
+    - xray
+    - ultrasound
+    - scan
+    - test
+    - tests
+    - lab
+    - labs
+    - mri
+    - ct
+    - ecg
+    - ekg
+    - urine
+    - oxygen
+    - saturation
+  follow_up:
+    - follow up
+    - follow-up
+    - followup
+    - come back
+    - return
+    - revisit
+    - next visit
+    - see you
+    - recheck
+    - in two weeks
+    - next week
+  advice:
+    - advised
+    - advise
+    - recommend
+    - recommended
+    - should
+    - avoid
+    - continue
+    - rest
+    - diet
+    - exercise
+    - drink
+    - hydration
+  history:
+    - history of
+    - past medical history
+    - previously
+    - surgery
+    - surgical history
+    - family history

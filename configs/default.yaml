@@ -1,0 +1,120 @@
+# MedScribe Audit - main config. Paths are relative to the project root.
+
+paths:
+  raw: data/raw
+  processed: data/processed
+  outputs: outputs
+  models: models
+  severity_rules: configs/severity_rules.yaml
+  lexicons: configs/lexicons
+
+data:
+  aci_bench: data/raw/aci-bench
+  medec: data/raw/medec/MEDEC-MS
+  primock57: data/raw/primock57
+  eka_asr_hi: data/raw/eka_asr_eval_hi
+  displace_m: data/raw/displace-m      # not available yet - see docs/DISPLACE_ACCESS_REQUEST.md
+
+# --- Step 0: translation ----------------------------------------------------
+translation:
+  backend: indictrans2                 # indictrans2 | llm   (decided by the pilot)
+  indictrans2_model: ai4bharat/indictrans2-indic-en-1B   # gated: accept terms on HF first
+  indictrans2_small: ai4bharat/indictrans2-indic-en-dist-200M
+  llm_model: unsloth/Qwen2.5-7B-Instruct-bnb-4bit
+  unit: qa                             # qa (question + answer together) | turn
+  src_lang: hin_Deva
+  pilot_units: 10
+  spotcheck_excerpts: 20
+  spotcheck_turns_per_excerpt: 20
+
+# --- Step 1: scribes ----------------------------------------------------------
+scribes:
+  chunk_seconds: 30
+  chunk_search_seconds: 4      # look this far back from the 30 s mark for a quiet point to cut
+  note_max_new_tokens: 700
+  asr:
+    whisper:        {model: openai/whisper-large-v3, language: hi}
+    indicconformer: {model: ai4bharat/indic-conformer-600m-multilingual, language: hi, decoder: rnnt}   # D7: lower dev WER than ctc
+    parrotlet:      {model: ekacare/parrotlet-a-2.5-pro, language: hi}
+  notewriter:
+    llama: {model: unsloth/Meta-Llama-3.1-8B-Instruct-bnb-4bit}
+    qwen:  {model: unsloth/Qwen2.5-7B-Instruct-bnb-4bit}
+    smoke: {model: Qwen/Qwen2.5-1.5B-Instruct}     # small model for laptop smoke tests only
+  systems:                     # scribe id -> (speech-to-text, note-writer)
+    A: [whisper, llama]
+    B: [whisper, qwen]
+    C: [indicconformer, llama]
+    D: [indicconformer, qwen]
+    E: [parrotlet, qwen]       # docs/DECISIONS.md D2: Eka Care's medical speech model, research scoring only (~17 GB GPU)
+
+# --- Steps 2-4: judge -----------------------------------------------------------
+judge:
+  ner_model: d4data/biomedical-ner-all
+  retriever_model: pritamdeka/PubMedBERT-mnli-snli-scinli-scitail-mednli-stsb
+  nli_model: pritamdeka/PubMedBERT-MNLI-MedNLI
+  grader_base: microsoft/BiomedNLP-BiomedBERT-base-uncased-abstract-fulltext
+  grader_dir: models/grader_all_sources_aci    # default judge = "all sources" (D10); + primock_omit (D15) + aci_correct (D17)
+  top_k_evidence: 3
+  nli_entail_threshold: 0.5
+  nli_contra_threshold: 0.6
+  omission_from_transcript: true       # also check salient transcript facts, not only the clinician summary
+  fact_rescue: true                    # all facts match the transcript -> supported (not for medicine/plan/time/side/relative sentences)
+  max_premises: 14                     # evidence variants tried per note sentence (units, sentences, window, joined)
+  max_len: 384
+  statements:                          # the brief's backup: QA units rewritten as plain statements before NLI
+    enabled: false                     # judge/statements.py; on only if it helps on both checks (docs/DECISIONS.md D11)
+    model: microsoft/phi-4             # writes none of the scribes' notes (they use Llama 3.1 / Qwen2.5)
+    cache_dir: data/processed/statements
+    for_support: true                  # a statement can show a note sentence is true
+    for_contradiction: false           # a statement can show a note sentence is wrong
+    contra_threshold: 0.8
+    for_omissions: true                # omissions from statements (replaces the term-based transcript check)
+    max_omissions_per_unit: 2
+    max_premises: 10
+    replace_splits: false              # statements replace the sentence-split / window evidence variants
+  skip_question_premises: false        # drop question sentences from the evidence ("Any fever?" is not a fact)
+  # Detection mode (docs/DECISIONS.md D14). false = only sentences NLI / fact checks flag reach the grader.
+  # true = EVERY note sentence goes to the grader with its evidence; the grader's "none" decides.
+  grade_all_sentences: true            # D17 winner for the all-sources judge (D14 alone had failed on false alarms)
+  grade_all_skip_entailed: null       # with grade_all: skip sentences whose NLI entailment >= this (null = skip none)
+  min_error_prob: null                 # grader flags an error only if 1 - P(none) >= this (null = plain argmax)
+  # Omission modes (docs/DECISIONS.md D15); need a grader trained with the primock_omit source
+  omission_grade_all_summary: true     # D15 winner for the all-sources judge: every clinician-summary line to the grader
+  omission_unit_mode: terms            # terms = today's term check | graded = every clinical transcript unit to the grader
+
+# The two judges (docs/DECISIONS.md D12). Each one's settings as its own dev rules (D14, D15, D17) chose them.
+# "judge:" above = the all-sources judge. Scripts that run "both judges" read this block, and every switch the
+# two judges set differently is written out for BOTH, so neither inherits the other's settings by accident.
+judges:
+  all_sources:  {grader_dir: models/grader_all_sources_aci,
+                 set: ["judge.omission_grade_all_summary=true", "judge.grade_all_sentences=true"]}
+  human_marked: {grader_dir: models/grader_human_marked,
+                 set: ["judge.omission_grade_all_summary=false", "judge.grade_all_sentences=false"]}
+  # earlier all-sources graders, kept for the record: models/grader_all_sources (D10), models/grader_all_sources_omit (D15)
+
+# --- Grader training --------------------------------------------------------------
+planting:
+  seed: 13
+  target_examples: 6000
+  max_per_encounter: 40
+  include_none_class: true             # 4th class "none" = Compare false alarm (0 points). See docs/DESIGN.md
+  use_asr_confusions: true             # substitutions mined from real ASR output (ACI-Bench ASR vs corrected)
+  split: {train: 0.7, dev: 0.1, test: 0.2}   # by encounter; test = the 20% held back
+
+training:
+  # where grader training examples come from (see medscribe/train/train_grader.py):
+  #   planted = scripted errors in ACI-Bench notes; medec = doctor-inserted errors;
+  #   primock = PriMock57 clinician-labelled real model-note errors; medval = MedVAL-Bench physician risk grades
+  #   primock_omit = PriMock57 omission candidates labelled by the clinicians' omission lists (D15)
+  #   aci_correct = every sentence of the correct ACI-Bench reference notes, unchanged, as "no error" (D17)
+  sources: [planted, medec, primock, medval, primock_omit, aci_correct]   # all-sources judge; + D15, + D17
+  primock_train_mapping: disjoint      # chosen by rule D1b on dev data. How PriMock "!"/"-" become training labels (docs/DECISIONS.md D1)
+  human_marked_sources: [primock, medval, medec]   # the second judge (D12); D15 and D17 kept it without primock_omit / aci_correct
+  epochs: 4
+  batch_size: 16
+  lr: 3.0e-5
+  warmup_ratio: 0.06
+  weight_decay: 0.01
+  fp16: true
+  medec_in_training: true
+  medec_correct_as_none: true          # MEDEC texts with no error give extra "none" examples

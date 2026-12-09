@@ -1,0 +1,23 @@
+# Exact versions (Hugging Face commit hashes) of every model and dataset used.
+# Read from the GPU server's cache (~/medscribe/.hf_cache) on 28 Nov 2026.
+# Check before a run:  python scripts/dev_check_model_revisions.py
+# If a hash here no longer matches, someone (or Hugging Face) changed the files:
+# results are then not comparable with earlier ones until the change is understood.
+
+models:
+  openai/whisper-large-v3: 06f233fe06e710322aca913c1bc4249a0d71fce1
+  ai4bharat/indic-conformer-600m-multilingual: 2a77d305038dfc502fd9464e7d028b90381976cb
+  ekacare/parrotlet-a-2.5-pro: 520dad753507b5480cccb3d5f6709c05fc5b2485
+  ai4bharat/indictrans2-indic-en-1B: ac3daf0ecd37be3b6957764a9179ab2b07fa9d6a
+  unsloth/Meta-Llama-3.1-8B-Instruct-bnb-4bit: f15c379fb32bb402fa06a7ae9aecb1febf4b79ec
+  unsloth/Qwen2.5-7B-Instruct-bnb-4bit: bdd404162d94997f390efbfa660eb3f21cbbc81d
+  Qwen/Qwen2.5-1.5B-Instruct: 989aa7980e4cf806f80c7fef2b1adb7bc71aa306      # laptop smoke tests only
+  d4data/biomedical-ner-all: 015a4050c9ac99722e61c547aa9b4282bcbedc7f
+  pritamdeka/PubMedBERT-mnli-snli-scinli-scitail-mednli-stsb: 5569d97eb3ac913760a8db31d8055dab2f616de4
+  pritamdeka/PubMedBERT-MNLI-MedNLI: f1b6ce2e0d49f295b4cbcdc56c01b5fab6d068ab
+  microsoft/BiomedNLP-BiomedBERT-base-uncased-abstract-fulltext: e1354b7a3a09615f6aba48dfad4b7a613eef7062
+
+datasets:
+  ekacare/eka-medical-asr-evaluation-dataset: 433e66037c8aebb8f396b938624a5ab6afc4ca36
+  stanfordmimi/MedVAL-Bench: 90d897e23da4f02ac887f08d1765cd1641540316
+  # ACI-Bench, MEDEC-MS and PriMock57 come from GitHub; see scripts/00_download_open_data.py

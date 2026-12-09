@@ -1,0 +1,101 @@
+﻿# Python environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Hugging Face and other caches
+.hf_cache/
+.cache/
+
+# Private datasets and model weights
+/data/
+/models/
+*.bin
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.gguf
+*.pkl
+*.pickle
+*.joblib
+
+# Generated experiment outputs
+/outputs/
+/reports/
+
+# Notebooks pending output sanitisation
+/notebooks/
+*.ipynb
+
+# Private handoff context
+/HANDOFF_CONTEXT.md
+
+# DISPLACE-M files
+**/[dD][iI][sS][pP][lL][aA][cC][eE]*
+
+# Credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.ppk
+*.pfx
+*.p12
+*.token
+*.secret
+*credentials*
+*secrets*
+id_rsa*
+id_ed25519*
+known_hosts
+.netrc
+.hf_token
+
+# Generated and potentially sensitive tabular data
+*.csv
+*.tsv
+*.jsonl
+*.parquet
+*.arrow
+*.feather
+
+# Audio and video
+*.wav
+*.mp3
+*.flac
+*.m4a
+*.ogg
+*.mp4
+
+# Logs and temporary files
+*.log
+*.out
+*.done
+*.tmp
+*.bak
+*.swp
+
+# Databases and archives
+*.db
+*.sqlite
+*.sqlite3
+*.zip
+*.tar
+*.gz
+*.7z
+*.rar
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
